@@ -1,34 +1,52 @@
+
 import socket
-import threading
 
-HOST = '127.0.0.1'
-PORT = 5050
+HOST = "127.0.0.1"
+PORT = 6000
 
+# Création du socket client
 client = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-client.connect((HOST, PORT))
 
-# Fonction qui écoute en continu les messages venant du serveur
-def recevoir_messages():
+try:
+    # Connexion au serveur
+    client.connect((HOST, PORT))
+
+    # Lecture des lignes envoyées par le serveur
+    flux = client.makefile("r", encoding="utf-8")
+
     while True:
-        try:
-            message = client.recv(1024).decode('utf-8')
-            if not message:
-                break
-            print(message)
-        except:
-            print("Connexion au serveur perdue.")
-            client.close()
+        ligne = flux.readline()
+
+        # Le serveur a fermé la connexion
+        if not ligne:
             break
 
-# On lance l'écoute en arrière-plan
-thread_reception = threading.Thread(target=recevoir_messages)
-thread_reception.daemon = True
-thread_reception.start()
+        texte = ligne.rstrip("\r\n")
 
-# Boucle principale pour envoyer ses propres messages
-while True:
-    try:
-        message = input()
-        client.send(message.encode('utf-8'))
-    except:
-        break
+        # Si la ligne se termine par >,
+        # le serveur attend une réponse
+        if texte.endswith(">"):
+
+            print(texte, end="", flush=True)
+
+            try:
+                reponse = input()
+            except (EOFError, KeyboardInterrupt):
+                break
+
+            client.sendall(
+                (reponse + "\n").encode("utf-8")
+            )
+
+        else:
+            print(texte)
+
+except ConnectionRefusedError:
+    print("Connexion refusée : le serveur n'est pas lancé.")
+
+except OSError as erreur:
+    print(f"Erreur réseau : {erreur}")
+
+finally:
+    client.close()
+    print("\nConnexion fermée.")
