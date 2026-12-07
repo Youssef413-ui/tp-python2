@@ -6,37 +6,37 @@ from datetime import datetime
 HOST = "127.0.0.1"
 PORT = 6000
 
-# Conversation commune à tous les clients
+# Conversation commune
 conversation = []
 verrou = threading.Lock()
 
-# Création du serveur TCP
+# Création du serveur
 serveur = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
 serveur.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
 serveur.bind((HOST, PORT))
 serveur.listen()
 
+# Permet de vérifier régulièrement si le serveur doit s'arrêter
+serveur.settimeout(1)
+
 print(f"Serveur en écoute sur {HOST}:{PORT}")
 
 
 def envoyer(client, texte):
-    """Envoie une ligne de texte au client."""
+    """Envoyer une ligne terminée par \n."""
     client.sendall((texte + "\n").encode("utf-8"))
 
 
 def ajouter_conversation(message):
-    """Ajoute un élément à la conversation commune."""
+    """Ajouter un message à l'historique."""
     with verrou:
         conversation.append(message)
 
-    # Affichage dans le terminal du serveur
     print(message)
 
 
 def gerer_client(client, adresse):
     nom = None
-
-    # Lecture des lignes reçues du client
     flux = client.makefile("r", encoding="utf-8")
 
     try:
@@ -57,14 +57,14 @@ def gerer_client(client, adresse):
 
             envoyer(client, "Pseudo invalide.")
 
-        # 2. Accueil et arrivée
+        # 2. Accueil
         envoyer(client, f"Bienvenue {nom} !")
 
         ajouter_conversation(
             f"*** {nom} s'est connecté(e)"
         )
 
-        # 3. Menu principal
+        # 3. Menu
         while True:
             envoyer(
                 client,
@@ -78,7 +78,7 @@ def gerer_client(client, adresse):
 
             choix = choix.strip()
 
-            # Choix 1 : écrire un message
+            # Choix 1 : écrire
             if choix == "1":
 
                 envoyer(client, "Votre message >")
@@ -88,7 +88,8 @@ def gerer_client(client, adresse):
                 if not message:
                     break
 
-                # Supprimer les espaces et > à la fin
+                # Retirer le retour à la ligne,
+                # les espaces et les > à la fin
                 message = message.rstrip("\r\n").rstrip("> ")
 
                 if not message.strip():
@@ -103,7 +104,7 @@ def gerer_client(client, adresse):
 
                 envoyer(client, "Message envoyé.")
 
-            # Choix 2 : afficher la conversation
+            # Choix 2 : historique
             elif choix == "2":
 
                 envoyer(client, "--- conversation ---")
@@ -119,7 +120,7 @@ def gerer_client(client, adresse):
 
                 envoyer(client, "--- fin ---")
 
-            # Autre choix
+            # Choix invalide
             else:
                 envoyer(client, "Choix invalide.")
 
@@ -127,7 +128,6 @@ def gerer_client(client, adresse):
         pass
 
     finally:
-        # 4. Déconnexion
         if nom is not None:
             ajouter_conversation(
                 f"*** {nom} s'est déconnecté(e)"
@@ -137,13 +137,26 @@ def gerer_client(client, adresse):
         client.close()
 
 
-# 5. Accepter plusieurs clients
-while True:
-    client, adresse = serveur.accept()
+# 4. Accepter plusieurs clients
+try:
+    while True:
+        try:
+            client, adresse = serveur.accept()
 
-    thread = threading.Thread(
-        target=gerer_client,
-        args=(client, adresse)
-    )
+        except socket.timeout:
+            continue
 
-    thread.start()
+        thread = threading.Thread(
+            target=gerer_client,
+            args=(client, adresse),
+            daemon=True
+        )
+
+        thread.start()
+
+except KeyboardInterrupt:
+    print("\nArrêt du serveur demandé.")
+
+finally:
+    serveur.close()
+    print("Serveur arrêté.")
